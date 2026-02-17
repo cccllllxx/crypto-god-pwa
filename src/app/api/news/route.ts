@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import Parser from 'rss-parser';
+import { batchTranslateToJapanese } from '@/lib/translate';
 
 const parser = new Parser({
   timeout: 10000,
@@ -48,15 +49,12 @@ const ALPHA_KEYWORDS = [
 
 function categorizeNews(title: string, snippet: string): 'trade' | 'alpha' | 'general' {
   const text = `${title} ${snippet}`.toLowerCase();
-
-  const tradeScore = TRADE_KEYWORDS.reduce((score, kw) => score + (text.includes(kw) ? 1 : 0), 0);
-  const alphaScore = ALPHA_KEYWORDS.reduce((score, kw) => score + (text.includes(kw) ? 1 : 0), 0);
-
+  const tradeScore = TRADE_KEYWORDS.reduce((s, kw) => s + (text.includes(kw) ? 1 : 0), 0);
+  const alphaScore = ALPHA_KEYWORDS.reduce((s, kw) => s + (text.includes(kw) ? 1 : 0), 0);
   if (tradeScore >= 2) return 'trade';
   if (alphaScore >= 2) return 'alpha';
   if (tradeScore === 1 && alphaScore === 0) return 'trade';
   if (alphaScore === 1 && tradeScore === 0) return 'alpha';
-
   return 'general';
 }
 
@@ -66,17 +64,14 @@ interface CryptoCompareArticle {
   published_on: number;
   source: string;
   body: string;
-  categories: string;
 }
 
 interface RedditPost {
   data: {
     title: string;
     url: string;
-    permalink: string;
     created_utc: number;
     score: number;
-    num_comments: number;
     selftext: string;
     link_flair_text: string | null;
   };
@@ -84,13 +79,11 @@ interface RedditPost {
 
 async function fetchRSSFeeds(): Promise<NewsItem[]> {
   const allNews: NewsItem[] = [];
-
   await Promise.allSettled(
     RSS_FEEDS.map(async (feedUrl) => {
       try {
         const feed = await parser.parseURL(feedUrl);
         const source = feedUrl.includes('cointelegraph') ? 'CoinTelegraph' : 'CoinDesk';
-
         feed.items.slice(0, 15).forEach((item) => {
           const title = item.title || 'Untitled';
           const snippet = item.contentSnippet?.substring(0, 200) || '';
@@ -104,38 +97,37 @@ async function fetchRSSFeeds(): Promise<NewsItem[]> {
           });
         });
       } catch (err) {
-        console.error(`Failed to fetch RSS ${feedUrl}:`, err);
+        console.error(`RSS fetch failed ${feedUrl}:`, err);
       }
     })
   );
-
   return allNews;
 }
 
 async function fetchCryptoCompare(): Promise<NewsItem[]> {
   const items: NewsItem[] = [];
   try {
-    const res = await fetch('https://min-api.cryptocompare.com/data/v2/news/?lang=EN&sortOrder=popular', {
-      next: { revalidate: 60 },
-    });
+    const res = await fetch(
+      'https://min-api.cryptocompare.com/data/v2/news/?lang=EN&sortOrder=popular',
+      { next: { revalidate: 60 } }
+    );
     const json = await res.json();
-
     if (json.Data && Array.isArray(json.Data)) {
-      json.Data.slice(0, 20).forEach((article: CryptoCompareArticle) => {
-        const title = article.title || '';
-        const snippet = (article.body || '').substring(0, 200);
+      json.Data.slice(0, 20).forEach((a: CryptoCompareArticle) => {
+        const title = a.title || '';
+        const snippet = (a.body || '').substring(0, 200);
         items.push({
           title,
-          link: article.url || '',
-          pubDate: new Date(article.published_on * 1000).toISOString(),
-          source: article.source || 'CryptoCompare',
+          link: a.url || '',
+          pubDate: new Date(a.published_on * 1000).toISOString(),
+          source: a.source || 'CryptoCompare',
           contentSnippet: snippet,
           category: categorizeNews(title, snippet),
         });
       });
     }
   } catch (err) {
-    console.error('Failed to fetch CryptoCompare:', err);
+    console.error('CryptoCompare fetch failed:', err);
   }
   return items;
 }
@@ -143,18 +135,17 @@ async function fetchCryptoCompare(): Promise<NewsItem[]> {
 async function fetchRedditCrypto(): Promise<NewsItem[]> {
   const items: NewsItem[] = [];
   try {
-    const res = await fetch('https://www.reddit.com/r/CryptoCurrency/hot.json?limit=25', {
-      headers: { 'User-Agent': 'CryptoGodBot/1.0' },
-      next: { revalidate: 60 },
-    });
+    const res = await fetch(
+      'https://www.reddit.com/r/CryptoCurrency/hot.json?limit=25',
+      { headers: { 'User-Agent': 'CryptoGodBot/1.0' }, next: { revalidate: 60 } }
+    );
     const json = await res.json();
-
     if (json.data?.children) {
       json.data.children
-        .filter((post: RedditPost) => !post.data.link_flair_text?.includes('COMEDY'))
+        .filter((p: RedditPost) => !p.data.link_flair_text?.includes('COMEDY'))
         .slice(0, 15)
-        .forEach((post: RedditPost) => {
-          const d = post.data;
+        .forEach((p: RedditPost) => {
+          const d = p.data;
           const title = d.title || '';
           const snippet = d.selftext?.substring(0, 200) || '';
           items.push({
@@ -168,7 +159,7 @@ async function fetchRedditCrypto(): Promise<NewsItem[]> {
         });
     }
   } catch (err) {
-    console.error('Failed to fetch Reddit:', err);
+    console.error('Reddit fetch failed:', err);
   }
   return items;
 }
@@ -196,8 +187,33 @@ export async function GET() {
     const alpha = deduplicated.filter((n) => n.category === 'alpha').slice(0, 20);
     const general = deduplicated.filter((n) => n.category === 'general').slice(0, 20);
 
+    const allItems = [...trade, ...alpha, ...general];
+    const titles = allItems.map((n) => n.title);
+    const snippets = allItems.map((n) => n.contentSnippet);
+
+    const [translatedTitles, translatedSnippets] = await Promise.all([
+      batchTranslateToJapanese(titles),
+      batchTranslateToJapanese(snippets),
+    ]);
+
+    let idx = 0;
+    const applyTranslation = (items: NewsItem[]): NewsItem[] =>
+      items.map((item) => {
+        const translated = {
+          ...item,
+          title: translatedTitles[idx] || item.title,
+          contentSnippet: translatedSnippets[idx] || item.contentSnippet,
+        };
+        idx++;
+        return translated;
+      });
+
+    const tradeJa = applyTranslation(trade);
+    const alphaJa = applyTranslation(alpha);
+    const generalJa = applyTranslation(general);
+
     return NextResponse.json(
-      { trade, alpha, general },
+      { trade: tradeJa, alpha: alphaJa, general: generalJa },
       {
         headers: {
           'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120',
@@ -208,12 +224,7 @@ export async function GET() {
     console.error('News fetch error:', error);
     return NextResponse.json(
       { trade: [], alpha: [], general: [], error: 'Failed to fetch news' },
-      {
-        status: 200,
-        headers: {
-          'Cache-Control': 'public, s-maxage=30',
-        },
-      }
+      { status: 200, headers: { 'Cache-Control': 'public, s-maxage=30' } }
     );
   }
 }

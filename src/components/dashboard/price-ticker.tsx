@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingUp, TrendingDown, Activity } from 'lucide-react';
 import { formatPrice, formatPercentage } from '@/lib/utils';
-import { useSettings, AVAILABLE_CURRENCIES } from '@/lib/settings-context';
+import { useSettings, AVAILABLE_CURRENCIES, type CurrencyInfo } from '@/lib/settings-context';
 
 interface CryptoPrice {
   symbol: string;
@@ -51,7 +51,9 @@ export function PriceTicker() {
           return;
         }
 
-        const currencyMap = new Map(AVAILABLE_CURRENCIES.map((c) => [c.symbol, c.name]));
+        const currencyMap = new Map<string, string>(
+          AVAILABLE_CURRENCIES.map((c: CurrencyInfo) => [c.symbol, c.name])
+        );
 
         const dataMap = new Map<string, BinanceTickerItem>();
         for (const item of data as BinanceTickerItem[]) {
