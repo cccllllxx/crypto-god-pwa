@@ -1,38 +1,39 @@
 'use client';
 
-import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { LayoutDashboard, Newspaper, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { TabId } from '@/components/app-shell';
 
-type NavItem = 'home' | 'news' | 'settings';
+interface MobileNavProps {
+  activeTab: TabId;
+  onTabChange: (tab: TabId) => void;
+}
 
-export function MobileNav() {
-  const [active, setActive] = useState<NavItem>('home');
+const NAV_ITEMS: { id: TabId; icon: typeof LayoutDashboard; label: string }[] = [
+  { id: 'home', icon: LayoutDashboard, label: 'ホーム' },
+  { id: 'news', icon: Newspaper, label: 'ニュース' },
+  { id: 'settings', icon: Settings, label: '設定' },
+];
 
-  const navItems = [
-    { id: 'home' as NavItem, icon: LayoutDashboard, label: 'ホーム' },
-    { id: 'news' as NavItem, icon: Newspaper, label: 'ニュース' },
-    { id: 'settings' as NavItem, icon: Settings, label: '設定' },
-  ];
-
+export function MobileNav({ activeTab, onTabChange }: MobileNavProps) {
   return (
     <nav
       className="fixed bottom-0 left-0 right-0 z-50 backdrop-blur-2xl bg-zinc-950/80 border-t border-white/5"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent pointer-events-none"></div>
-      
+
       <div className="relative max-w-lg mx-auto px-4">
         <div className="flex items-center justify-around py-3">
-          {navItems.map((item) => {
+          {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const isActive = active === item.id;
+            const isActive = activeTab === item.id;
 
             return (
               <button
                 key={item.id}
-                onClick={() => setActive(item.id)}
+                onClick={() => onTabChange(item.id)}
                 className={cn(
                   'relative flex flex-col items-center gap-1 py-2 px-6 rounded-2xl transition-all duration-300',
                   isActive && 'bg-zinc-900/50'

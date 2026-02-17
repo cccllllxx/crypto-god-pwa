@@ -1,11 +1,5 @@
-import { MarketView } from '@/components/dashboard/market-view';
-import { MobileNav } from '@/components/layout/mobile-nav';
+import { AppShell } from '@/components/app-shell';
 
 export default function Home() {
-  return (
-    <>
-      <MarketView />
-      <MobileNav />
-    </>
-  );
+  return <AppShell />;
 }

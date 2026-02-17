@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { TrendingUp, TrendingDown, Activity } from 'lucide-react';
 import { formatPrice, formatPercentage } from '@/lib/utils';
+import { useSettings, AVAILABLE_CURRENCIES } from '@/lib/settings-context';
 
 interface CryptoPrice {
   symbol: string;
@@ -22,23 +23,22 @@ interface BinanceTickerItem {
   volume: string;
 }
 
-const SYMBOLS_MAP: Record<string, string> = {
-  BTCUSDT: 'Bitcoin',
-  ETHUSDT: 'Ethereum',
-  SOLUSDT: 'Solana',
-};
-
-const SYMBOL_KEYS = Object.keys(SYMBOLS_MAP);
-const SYMBOL_ORDER = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
-
 export function PriceTicker() {
+  const { settings } = useSettings();
   const [prices, setPrices] = useState<CryptoPrice[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchPrices = async () => {
       try {
-        const symbolsParam = encodeURIComponent(JSON.stringify(SYMBOL_KEYS));
+        const symbols = settings.selectedCurrencies;
+        if (symbols.length === 0) {
+          setPrices([]);
+          setLoading(false);
+          return;
+        }
+
+        const symbolsParam = encodeURIComponent(JSON.stringify(symbols));
         const res = await fetch(
           `https://api.binance.com/api/v3/ticker/24hr?symbols=${symbolsParam}`
         );
@@ -51,18 +51,20 @@ export function PriceTicker() {
           return;
         }
 
+        const currencyMap = new Map(AVAILABLE_CURRENCIES.map((c) => [c.symbol, c.name]));
+
         const dataMap = new Map<string, BinanceTickerItem>();
         for (const item of data as BinanceTickerItem[]) {
           dataMap.set(item.symbol, item);
         }
 
-        const formatted: CryptoPrice[] = SYMBOL_ORDER
+        const formatted: CryptoPrice[] = symbols
           .map((sym) => {
             const item = dataMap.get(sym);
             if (!item) return null;
             return {
               symbol: sym,
-              name: SYMBOLS_MAP[sym],
+              name: currencyMap.get(sym) || sym.replace('USDT', ''),
               price: parseFloat(item.lastPrice),
               priceChange: parseFloat(item.priceChange),
               priceChangePercent: parseFloat(item.priceChangePercent),
@@ -81,15 +83,15 @@ export function PriceTicker() {
     };
 
     fetchPrices();
-    const interval = setInterval(fetchPrices, 10000);
+    const interval = setInterval(fetchPrices, settings.priceInterval);
     return () => clearInterval(interval);
-  }, []);
+  }, [settings.selectedCurrencies, settings.priceInterval]);
 
   if (loading) {
     return (
       <div className="space-y-3">
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="glass-panel rounded-2xl p-4 animate-pulse">
+        {settings.selectedCurrencies.map((s) => (
+          <div key={s} className="glass-panel rounded-2xl p-4 animate-pulse">
             <div className="h-5 bg-zinc-800 rounded w-24 mb-2"></div>
             <div className="h-8 bg-zinc-800 rounded w-32"></div>
           </div>
@@ -115,10 +117,11 @@ export function PriceTicker() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9 }}
               transition={{ delay: idx * 0.1 }}
+              layout
               className={`glass-panel rounded-2xl p-4 relative overflow-hidden ${glowClass}`}
             >
               <div className={`absolute top-0 right-0 w-32 h-32 ${bgClass} rounded-full blur-2xl opacity-30`}></div>
-              
+
               <div className="relative flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
@@ -127,7 +130,7 @@ export function PriceTicker() {
                     </h4>
                     <Activity className="w-3 h-3 text-zinc-600 animate-pulse" />
                   </div>
-                  
+
                   <motion.div
                     key={crypto.price}
                     initial={{ scale: 1.1 }}
@@ -160,7 +163,7 @@ export function PriceTicker() {
                 <motion.div
                   className={`h-full ${isPositive ? 'bg-green-500' : 'bg-red-500'}`}
                   initial={{ width: '0%' }}
-                  animate={{ width: `${Math.abs(crypto.priceChangePercent) * 2}%` }}
+                  animate={{ width: `${Math.min(Math.abs(crypto.priceChangePercent) * 5, 100)}%` }}
                   transition={{ duration: 0.8, ease: 'easeOut' }}
                 />
               </div>
