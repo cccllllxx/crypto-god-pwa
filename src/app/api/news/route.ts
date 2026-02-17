@@ -183,9 +183,9 @@ export async function GET() {
       return true;
     });
 
-    const trade = deduplicated.filter((n) => n.category === 'trade').slice(0, 20);
-    const alpha = deduplicated.filter((n) => n.category === 'alpha').slice(0, 20);
-    const general = deduplicated.filter((n) => n.category === 'general').slice(0, 20);
+    const trade = deduplicated.filter((n) => n.category === 'trade').slice(0, 7);
+    const alpha = deduplicated.filter((n) => n.category === 'alpha').slice(0, 5);
+    const general = deduplicated.filter((n) => n.category === 'general').slice(0, 5);
 
     const allItems = [...trade, ...alpha, ...general];
     const titles = allItems.map((n) => n.title);
