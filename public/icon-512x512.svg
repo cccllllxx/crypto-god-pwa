@@ -1,0 +1,15 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="512" height="512" rx="112" fill="#09090b"/>
+  <g filter="url(#glow)">
+    <path d="M256 100L320 190L256 235L192 190L256 100Z" fill="#22c55e"/>
+    <path d="M256 235L320 280L256 412L192 280L256 235Z" fill="#10b981"/>
+    <circle cx="256" cy="256" r="20" fill="#fafafa"/>
+  </g>
+  <defs>
+    <filter id="glow" x="152" y="60" width="208" height="392" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feFlood flood-opacity="0" result="BackgroundImageFix"/>
+      <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+      <feGaussianBlur stdDeviation="20" result="effect1_foregroundBlur"/>
+    </filter>
+  </defs>
+</svg>
